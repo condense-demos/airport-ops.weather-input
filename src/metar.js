@@ -10,19 +10,14 @@ export function visibilityM(raw = '', statuteMiles) {
   return Number.isFinite(miles) ? Math.round(miles * 1609.34) : null;
 }
 
-/** "DEL:600,BOM:900" -> { DEL: 600, BOM: 900 } */
-export const parseOverrides = (s) =>
-  Object.fromEntries(s.split(',').map((p) => p.split(':')).filter(([a, v]) => a && Number.isFinite(Number(v)) && v !== '').map(([a, v]) => [a.trim().toUpperCase(), Number(v)]));
-
-export function toWeather(m, polledAt, overrides = {}) {
+export function toWeather(m, polledAt) {
   const airport = IATA[m.icaoId];
   if (!airport) return null;
-  const override = overrides[airport];
   return {
     eventType: 'AIRPORT_WEATHER',
     airport,
     icao: m.icaoId,
-    visibilityM: override ?? visibilityM(m.rawOb, m.visib),
+    visibilityM: visibilityM(m.rawOb, m.visib),
     windSpeedKt: m.wspd ?? null,
     windGustKt: m.wgst ?? null,
     windDirDeg: m.wdir ?? null,
@@ -33,7 +28,7 @@ export function toWeather(m, polledAt, overrides = {}) {
     flightCategory: m.fltCat ?? null,
     reportedAt: m.obsTime ? new Date(m.obsTime * 1000).toISOString() : null,
     observedAt: polledAt,
-    simulated: override !== undefined,
+    simulated: false,
     raw: m.rawOb,
     source: 'aviationweather.gov',
   };
@@ -49,14 +44,12 @@ const SAMPLE = {
 };
 
 /** Last real report if we have one, otherwise a built-in sample flagged simulated. */
-export function fallbackWeather(airport, lastGood, polledAt, overrides = {}) {
-  const override = overrides[airport];
-  const visibility = override === undefined ? {} : { visibilityM: override, simulated: true };
-  if (lastGood) return { ...lastGood, ...visibility, observedAt: polledAt, source: 'aviationweather.gov (last report)' };
+export function fallbackWeather(airport, lastGood, polledAt) {
+  if (lastGood) return { ...lastGood, observedAt: polledAt, source: 'aviationweather.gov (last report)' };
   const s = SAMPLE[airport];
   return {
     eventType: 'AIRPORT_WEATHER', airport, icao: ICAO[airport],
-    visibilityM: override ?? s.visib, windSpeedKt: s.wspd, windGustKt: null, windDirDeg: null,
+    visibilityM: s.visib, windSpeedKt: s.wspd, windGustKt: null, windDirDeg: null,
     temperatureC: s.temp, dewPointC: s.dewp, pressureHpa: s.altim, weather: s.wxString, flightCategory: null,
     reportedAt: null, observedAt: polledAt, simulated: true, raw: null, source: 'fallback',
   };

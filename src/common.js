@@ -4,31 +4,29 @@ import http from 'node:http';
 import kafkajs from 'kafkajs';
 const { Kafka, logLevel, ConfigResourceTypes } = kafkajs;
 
-export const env = (name, def) => (process.env[name] !== undefined && process.env[name] !== '' ? process.env[name] : def);
-export const envNum = (name, def) => Number(env(name, def));
-export const envBool = (name, def = false) => String(env(name, def)).toLowerCase() === 'true';
+export const env = (name) => process.env[name] || '';
 
-const SERVICE = env('SERVICE_NAME', 'weather-input');
+const SERVICE = 'weather-input';
 export const log = (level, msg, extra = {}) =>
   console.log(JSON.stringify({ t: new Date().toISOString(), level, svc: SERVICE, msg, ...extra }));
 
-/** Per-event streaming logs (topic/partition/offset). Set LOG_EVENTS=false to keep only lifecycle + stats lines. */
-export const LOG_EVENTS = envBool('LOG_EVENTS', true);
 /** Log the broker acknowledgement of a produce call: proof the events landed in Kafka. */
 export const logProduced = (topic, acks, count, extra = {}) => {
-  if (!LOG_EVENTS || !acks?.length) return;
+  if (!acks?.length) return;
   const parts = acks.map((a) => `p${a.partition}@${a.baseOffset}`);
   log('info', 'PRODUCED to kafka', { topic, count, acks: parts.join(','), ...extra });
 };
 
 export function kafka(clientId) {
-  const brokers = env('KAFKA_BROKERS', 'localhost:9092').split(',').map((s) => s.trim());
-  const mechanism = env('KAFKA_SASL_MECHANISM', '');
+  const brokers = env('KAFKA_BROKERS').split(',').map((s) => s.trim()).filter(Boolean);
+  if (!brokers.length || !env('KAFKA_USERNAME') || !env('KAFKA_PASSWORD')) {
+    throw new Error('Set KAFKA_BROKERS, KAFKA_USERNAME and KAFKA_PASSWORD');
+  }
   return new Kafka({
-    clientId: env('KAFKA_CLIENT_ID', clientId),
+    clientId,
     brokers,
-    ssl: envBool('KAFKA_SSL', false),
-    sasl: mechanism ? { mechanism, username: env('KAFKA_USERNAME'), password: env('KAFKA_PASSWORD') } : undefined,
+    ssl: true,
+    sasl: { mechanism: 'scram-sha-512', username: env('KAFKA_USERNAME'), password: env('KAFKA_PASSWORD') },
     logLevel: logLevel.WARN,
     retry: { retries: 12, initialRetryTime: 300 },
   });
@@ -36,7 +34,6 @@ export function kafka(clientId) {
 
 /** Create missing topics at startup (set KAFKA_AUTO_CREATE_TOPICS=false to skip). */
 export async function ensureTopics(k, topics) {
-  if (!envBool('KAFKA_AUTO_CREATE_TOPICS', true)) return;
   const admin = k.admin();
   await admin.connect();
   try {
@@ -52,7 +49,7 @@ export async function ensureTopics(k, topics) {
 
 /** Liveness/readiness probe for container platforms. */
 export function startHealth(getStatus = () => ({})) {
-  const port = envNum('HEALTH_PORT', 8080);
+  const port = 8080;
   http
     .createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -80,16 +77,14 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * POC housekeeping: cap how long (and how much) each topic keeps, so the demo never grows without bound.
  * Best effort and idempotent: waits for the platform to create the topics, applies the limits once, then stops.
  * Needs permission to alter topic configs; if the platform refuses, set the same values in the Condense topic settings.
- * Disable with TOPIC_RETENTION_MS=0. State topics are re-published every POLL_SEC/REFRESH_SEC, so keep retention well above those.
  */
 export function enforceRetention(k, topics) {
-  const retentionMs = envNum('TOPIC_RETENTION_MS', 3600000);
-  if (!retentionMs) return;
+  const retentionMs = 3600000;
   const entries = [
     { name: 'cleanup.policy', value: 'delete' },
     { name: 'retention.ms', value: String(retentionMs) },
-    { name: 'retention.bytes', value: String(envNum('TOPIC_RETENTION_BYTES', 52428800)) },
-    { name: 'segment.ms', value: String(envNum('TOPIC_SEGMENT_MS', 600000)) },
+    { name: 'retention.bytes', value: '52428800' },
+    { name: 'segment.ms', value: '600000' },
   ];
   const pending = new Set(topics);
   let warned = false;

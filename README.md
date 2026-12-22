@@ -12,7 +12,7 @@ Topics are created by the app at startup if they are missing.
 
 ## Deploy
 
-Set the variables listed in `condense.env.json`: your Kafka brokers, SASL mechanism, username and password. The other variables have working defaults.
+Set `KAFKA_BROKERS`, `KAFKA_USERNAME` and `KAFKA_PASSWORD` (paste `condense.env.json` to create them). The connection uses TLS with SCRAM-SHA-512; all other settings are in `src/index.js`.
 
 ## Run locally
 
@@ -30,7 +30,7 @@ node --env-file=.env src/index.js
   "temperatureC": 23, "weather": "HZ", "simulated": false, "observedAt": "…" }
 ```
 
-Airports issue a new report about every 30 minutes. To force a low-visibility situation for a demo, set `DEMO_VISIBILITY_M=DEL:600`.
+Airports issue a new report about every 30 minutes.
 
 ## Fallback data
 

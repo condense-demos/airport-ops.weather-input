@@ -1,13 +1,11 @@
 // Input connector: official airport weather reports (METAR) from aviationweather.gov.
-import { env, envNum, log, createPublisher, startHealth, onShutdown, sleep } from './common.js';
-import { ICAO, toWeather, fallbackWeather, parseOverrides } from './metar.js';
+import { log, createPublisher, startHealth, onShutdown, sleep } from './common.js';
+import { ICAO, toWeather, fallbackWeather } from './metar.js';
 
-const TOPIC = env('TOPIC_WEATHER', 'airport.weather');
-const POLL_SEC = envNum('POLL_SEC', 60);
-const API = env('METAR_API_URL', 'https://aviationweather.gov/api/data/metar');
-const codes = env('AIRPORTS', 'DEL,BOM,HYD,BLR').split(',').map((s) => s.trim().toUpperCase()).filter((c) => ICAO[c]);
-if (!codes.length) throw new Error(`AIRPORTS must contain at least one of ${Object.keys(ICAO).join(', ')}`);
-const overrides = parseOverrides(env('DEMO_VISIBILITY_M', ''));
+const TOPIC = 'airport.weather';
+const POLL_SEC = 60;
+const API = 'https://aviationweather.gov/api/data/metar';
+const codes = ['DEL', 'BOM', 'HYD', 'BLR'];
 
 const out = await createPublisher('airport-weather-input', [TOPIC]);
 let produced = 0, lastError = null, lastPollAt = null;
@@ -38,9 +36,9 @@ async function poll() {
     lastError = String(e);
     log('warn', 'live weather API unavailable, using fallback data', { err: lastError });
   }
-  const live = new Map(reports.map((m) => toWeather(m, polledAt, overrides)).filter(Boolean).map((e) => [e.airport, e]));
+  const live = new Map(reports.map((m) => toWeather(m, polledAt)).filter(Boolean).map((e) => [e.airport, e]));
   for (const [airport, e] of live) if (!e.simulated) lastGood.set(airport, e);
-  const events = codes.map((c) => live.get(c) ?? fallbackWeather(c, lastGood.get(c), polledAt, overrides));
+  const events = codes.map((c) => live.get(c) ?? fallbackWeather(c, lastGood.get(c), polledAt));
   try {
     await out.publish(TOPIC, events, (e) => e.airport);
     produced += events.length;
@@ -53,7 +51,7 @@ async function poll() {
 }
 
 startHealth(() => ({ airports: codes, produced, lastPollAt, lastError }));
-log('info', 'weather input started', { airports: codes, POLL_SEC, overrides });
+log('info', 'weather input started', { airports: codes, POLL_SEC });
 await poll();
 const timer = setInterval(poll, POLL_SEC * 1000);
 onShutdown(async () => { clearInterval(timer); await out.close(); });
