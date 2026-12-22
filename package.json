@@ -1,0 +1,18 @@
+{
+  "name": "airport-ops.weather-input",
+  "version": "1.0.0",
+  "description": "Condense input connector: airport METAR weather reports to Kafka.",
+  "type": "module",
+  "license": "MIT",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "kafkajs": "^2.2.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
