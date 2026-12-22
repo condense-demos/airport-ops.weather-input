@@ -25,7 +25,7 @@ export function kafka(clientId) {
   return new Kafka({
     clientId,
     brokers,
-    ssl: true,
+    ssl: false, // the cluster listener is SASL without TLS
     sasl: { mechanism: 'scram-sha-512', username: env('KAFKA_USERNAME'), password: env('KAFKA_PASSWORD') },
     logLevel: logLevel.WARN,
     retry: { retries: 12, initialRetryTime: 300 },

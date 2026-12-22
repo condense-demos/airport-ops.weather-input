@@ -12,7 +12,7 @@ Topics are created by the app at startup if they are missing.
 
 ## Deploy
 
-Set `KAFKA_BROKERS`, `KAFKA_USERNAME` and `KAFKA_PASSWORD` (paste `condense.env.json` to create them). The connection uses TLS with SCRAM-SHA-512; all other settings are in `src/index.js`.
+Set `KAFKA_BROKERS`, `KAFKA_USERNAME` and `KAFKA_PASSWORD` (paste `condense.env.json` to create them). The connection uses SASL SCRAM-SHA-512 without TLS; all other settings are in `src/index.js`.
 
 ## Run locally
 
